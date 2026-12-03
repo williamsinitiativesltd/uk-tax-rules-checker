@@ -1,9 +1,9 @@
 """ANI is supplied in pounds. The allowance is in pounds and example tax in pence."""
 
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from area import load_rules
+from areas.amounts import pounds
 
 
 def applicable_taper(year, rules):
@@ -15,23 +15,18 @@ def compute(income, year, rules=None):
     rules = load_rules(Path(__file__).parent) if rules is None else rules
     if type(year) is not int or str(year) not in rules["years"]:
         raise ValueError(f"No personal allowance for tax year {year}")
-    try:
-        value = Decimal(str(income))
-        if not value.is_finite() or value < 0 or value != value.quantize(Decimal(".01")):
-            raise ValueError("Adjusted net income must be a non-negative amount in pounds and pence")
-    except InvalidOperation as exc:
-        raise ValueError("Invalid adjusted net income") from exc
+    value = pounds(income if type(income) is int else str(income))
     full = rules["years"][str(year)]["amount"]
     taper = applicable_taper(year, rules)
     if taper is None:
         return full
-    excess = max(0, int(value * 100) - taper["income_limit"] * 100)
+    excess = max(0, int(value) - taper["income_limit"])
     # Rounding the remainder up is equivalent to taking only whole pounds off.
-    return max(0, full - excess // (100 * taper["divisor"]))
+    return max(0, full - excess // taper["divisor"])
 
 
 def tax2026(pence, rules, bands):
-    allowance = compute(Decimal(pence) / 100, 2026, rules)
+    allowance = compute(pence // 100, 2026, rules)
     return tax_with_allowance(pence, allowance, bands)
 
 

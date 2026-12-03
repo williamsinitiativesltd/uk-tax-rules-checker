@@ -11,10 +11,11 @@ for which it holds no rates, and amounts it cannot read. See ambiguities.md.
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import ROUND_FLOOR, Decimal, InvalidOperation
+from decimal import Context, Decimal, MAX_EMAX, MIN_EMIN
 from pathlib import Path
 
 from area import load_rules, rule_periods
+from areas.amounts import pounds
 
 
 @dataclass(frozen=True)
@@ -69,17 +70,7 @@ def _to_decimal(consideration) -> Decimal:
         raise TypeError("give the consideration as an int, a Decimal or a string, never a float")
     if not isinstance(consideration, (int, Decimal, str)):
         raise TypeError(f"unsupported consideration type: {type(consideration).__name__}")
-    try:
-        value = Decimal(consideration)
-        if not value.is_finite():
-            raise ValueError("the consideration must be a finite amount")
-        if value < 0:
-            raise ValueError("the consideration cannot be negative")
-        if value != value.quantize(Decimal("0.01")):
-            raise ValueError("the consideration must be in pounds and pence")
-    except InvalidOperation:
-        raise ValueError(f"cannot read {consideration!r} as an amount in pounds") from None
-    return abs(value)  # turns -0 into 0
+    return pounds(consideration)
 
 
 def compute(consideration, effective_date: date, rules: dict | None = None) -> Result:
@@ -93,6 +84,9 @@ def compute(consideration, effective_date: date, rules: dict | None = None) -> R
     method = version["method"]
     if method not in ("slab", "slice"):
         raise ValueError(f"Unknown charging method: {method}")
+    # Pence times a whole percentage needs four places through the final slice sum.
+    exact = Context(prec=max(1, value.adjusted() + 1) + 4, Emin=MIN_EMIN, Emax=MAX_EMAX)
+    unrounded = Decimal(0)
     slices = []
     for row, band in enumerate(version["bands"], start=1):
         lower = Decimal(band["lower"])
@@ -104,22 +98,22 @@ def compute(consideration, effective_date: date, rules: dict | None = None) -> R
                 continue
             taxed = value
         else:
-            taxed = (value if upper is None else min(value, upper)) - lower
+            taxed = exact.subtract(value if upper is None else min(value, upper), lower)
         rate = Decimal(band["rate"])
+        tax = exact.multiply(taxed, rate)
+        unrounded = exact.add(unrounded, tax)
         slices.append(
             Slice(
                 lower=lower,
                 upper=upper,
                 rate=rate,
                 taxed=taxed,
-                tax=taxed * rate,
+                tax=tax,
                 text=band["text"],
                 citation=f"{version['table']}, row {row}",
             )
         )
 
-    unrounded = sum((s.tax for s in slices), Decimal("0"))
-    total = int(unrounded.to_integral_value(rounding=ROUND_FLOOR))
     return Result(
         consideration=value,
         effective_date=effective_date,
@@ -128,6 +122,6 @@ def compute(consideration, effective_date: date, rules: dict | None = None) -> R
         version_citation=version["citation"],
         slices=tuple(slices),
         unrounded=unrounded,
-        total=total,
+        total=int(unrounded),
         assumptions=ASSUMPTIONS,
     )

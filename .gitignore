@@ -1,0 +1,13 @@
+# The GitHub copy of the kit carries this file as .gitignore; the web kit leaves it out (WIL Site serves no dotfiles).
+/pa.json
+/pa.html
+/sdlt.json
+/sdlt.html
+/model.json
+/model.html
+/*-conformance.json
+/*-conformance.html
+/inputs.json
+/inputs.csv
+/areas/*/lean/.lake/
+/areas/*/lean/lake-manifest.json

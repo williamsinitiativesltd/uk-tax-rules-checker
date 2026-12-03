@@ -1,7 +1,6 @@
 """Publish and sample the allowance in whole pounds, for the supplier cases and the differential run."""
 
-from decimal import getcontext
-
+from areas.amounts import broad_pounds
 from presentation import money
 from .calculator import compute
 from .parser import year_label
@@ -68,7 +67,7 @@ def sample(rules, rng):
                     yield row(year, edge + delta)
     while True:
         year = rng.choice(years)
-        yield row(year, rng.randrange(10 ** rng.randint(1, getcontext().prec - 2)))
+        yield row(year, broad_pounds(rng))
         if year >= taper["first_year"]:
             full = rules["years"][str(year)]["amount"]
             edge = limit + step * rng.randint(1, full)

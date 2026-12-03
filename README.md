@@ -72,7 +72,8 @@ and cases.
 ## Run it
 
 Keep the directory layout. From this directory, use Python 3.10 or later with
-its standard library. Try both correct programs:
+its standard library. That is all the checker needs. Lean is optional.
+Try both correct programs:
 
 ```sh
 python3 -I conformance.py personal_allowance --cmd "python3 -I areas/personal_allowance/examples/correct.py" --code areas/personal_allowance/examples/correct.py --samples 12 --report pa.json
@@ -88,19 +89,53 @@ calculation to `--code`, and leave out `--samples` and `--seed`. That runs the
 full published check: every published case and 2,000 generated inputs chosen
 by the published seed, so every supplier is checked on the same inputs. The
 checker prints "Full published check." and the report records
-`"full_check": true`. With `--code`, the report also records the fingerprint of
-those files, so it says which code passed. The checker sends one JSON request
-per process and expects one JSON reply. A pass exits 0. A mismatch exits 1 and
-appears in both the JSON report and the HTML report beside it.
+`"full_check": true`. With `--code`, the report also records a SHA-256 fingerprint
+of the selected files' relative paths, sizes and contents, so it says exactly
+which code passed. The checker sends one JSON request per process and expects
+one JSON reply. A pass exits 0. A mismatch exits 1 and appears in both the
+JSON report and the HTML report beside it.
+
+The SDLT command and HTTP checks also send prices with trailing fractional zeros (`234567.000`),
+as negative zero (`-0.0`) and in exponent notation (`25000001e-2`), each an exact number of pence.
+Allowance requests use JSON integers for the year and income.
+
+With the correct example programs, the full personal allowance check takes
+about 40 seconds on a laptop. The full SDLT check takes about 45 seconds on a laptop.
+
+Use `--report <name>.json` to keep `<name>.json` and `<name>.html` in the
+chosen directory. The defaults are `<area>-conformance.json` and
+`<area>-conformance.html`. Each report also fingerprints the inputs and expected
+replies in run order so you can tell whether two checks used the same cases.
 
 Two other ways to connect:
 
 - `--url URL` sends each input as JSON to your web service.
+  The checker sends one HTTP POST per case as UTF-8 `application/json`.
+  For SDLT-001 it sends `{"effective_date": "2014-12-03", "price_pounds": 124999}`.
+  The service replies with `{"tax_pounds": 0}`.
 - `--export-inputs inputs.json` writes every input for a seed, and
   `--answers answers.json` compares your answers. A file of answers shows
   nothing about which code produced it, and the report says so.
+  Read each exported `id` and `input`. Write one UTF-8 JSON object keyed by
+  every exported ID, with the reply as its value. For SDLT-001 alone the entry
+  looks like `{"SDLT-001": {"tax_pounds": 0}}`.
+
+See `areas/<area>/input.schema.json` for each input and
+`areas/<area>/output.schema.json` for each reply. The checker accepts whole
+numbers such as `0.0` as integers in replies. It refuses fractions.
+
+Use the same area, `--samples` and `--seed` for both commands:
+
+```sh
+python3 -I conformance.py sdlt --export-inputs inputs.json --samples 12 --seed 42
+# Run your software on inputs.json to produce answers.json.
+python3 -I conformance.py sdlt --answers answers.json --samples 12 --seed 42
+```
 
 ## Recheck the proofs
+
+To rebuild the proofs, install elan. Each area's `lean-toolchain` pins
+`leanprover/lean4:v4.36.0`.
 
 With Lake and each area's pinned Lean toolchain, this checks every proof and
 builds the model program:
@@ -122,8 +157,14 @@ generated input.
 
 ## Fingerprint
 
-Kit fingerprint (SHA-256): `3b8274c164c2cc780d14b2f5e986d12cf16fe977f62f69e015ed84633ff8353e`
+Kit fingerprint (SHA-256): `e166d01d705c1d1d385c24900719fa11a097174709c219c393c130a082e84d2e`
 
 The fingerprint covers every supplied file except this README, which contains
 the digest. In sorted relative path order, hash each UTF-8 path with forward
 slashes, a zero byte, its eight-byte big-endian file size and the file bytes.
+
+## Rebuild the publication
+
+Publishers can rebuild the site and kit from `hmrc-prototype/` in the source
+repository with `python3 make_page.py --index <output>/`. Replace `<output>`
+with the directory for the publication.

@@ -13,9 +13,8 @@ def money(amount: Decimal | int) -> str:
     amount = Decimal(amount)
     if amount == amount.to_integral_value():
         return f"£{amount:,.0f}"
-    if amount == amount.quantize(Decimal("0.01")):
-        return f"£{amount:,.2f}"
-    return f"£{amount.normalize():,f}"  # exact, never rounded for display
+    whole, fraction = f"{amount:,f}".split(".")
+    return f"£{whole}.{fraction.rstrip('0').ljust(2, '0')}"
 
 
 def percent(rate: Decimal) -> str:
